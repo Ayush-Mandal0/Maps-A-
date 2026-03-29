@@ -1,0 +1,849 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>A* Navigation — Mumbai</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Syne:wght@400;700;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0a0c10;
+    --surface: #111318;
+    --surface2: #181c24;
+    --border: #232840;
+    --accent: #00e5ff;
+    --accent2: #ff4d6d;
+    --accent3: #b8ff57;
+    --text: #e8eaf6;
+    --muted: #5c6080;
+    --node-default: #2a3050;
+    --node-open: #1a3a2a;
+    --node-closed: #2a1a2a;
+    --node-path: #0a2030;
+    --node-start: #0d3020;
+    --node-end: #300d1a;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Syne', sans-serif;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* Header */
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 18px 32px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface);
+    position: sticky; top: 0; z-index: 100;
+  }
+  .logo {
+    display: flex; align-items: center; gap: 12px;
+  }
+  .logo-icon {
+    width: 36px; height: 36px;
+    background: var(--accent);
+    border-radius: 8px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 18px; color: #000; font-weight: 800;
+  }
+  .logo-text { font-size: 20px; font-weight: 800; letter-spacing: -0.5px; }
+  .logo-text span { color: var(--accent); }
+  .badge {
+    font-family: 'Space Mono', monospace;
+    font-size: 11px; color: var(--accent3);
+    border: 1px solid var(--accent3);
+    padding: 4px 10px; border-radius: 4px;
+    letter-spacing: 1px;
+  }
+
+  /* Layout */
+  .app {
+    display: grid;
+    grid-template-columns: 360px 1fr;
+    height: calc(100vh - 61px);
+  }
+
+  /* Sidebar */
+  .sidebar {
+    background: var(--surface);
+    border-right: 1px solid var(--border);
+    display: flex; flex-direction: column;
+    overflow-y: auto;
+  }
+  .sidebar-section {
+    padding: 20px 24px;
+    border-bottom: 1px solid var(--border);
+  }
+  .section-title {
+    font-size: 10px; font-weight: 700;
+    letter-spacing: 2px; text-transform: uppercase;
+    color: var(--muted); margin-bottom: 14px;
+  }
+
+  /* Controls */
+  .field { margin-bottom: 12px; }
+  label {
+    display: block; font-size: 12px;
+    color: var(--muted); margin-bottom: 6px;
+    font-family: 'Space Mono', monospace;
+  }
+  select, .custom-select {
+    width: 100%;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 10px 12px;
+    border-radius: 6px;
+    font-family: 'Syne', sans-serif;
+    font-size: 14px;
+    cursor: pointer;
+    appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%235c6080' fill='none' stroke-width='2'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 12px center;
+    transition: border-color .2s;
+  }
+  select:focus { outline: none; border-color: var(--accent); }
+
+  .btn {
+    width: 100%; padding: 12px;
+    border: none; border-radius: 6px;
+    font-family: 'Syne', sans-serif;
+    font-size: 14px; font-weight: 700;
+    cursor: pointer; transition: all .2s;
+    letter-spacing: 0.5px;
+  }
+  .btn-primary {
+    background: var(--accent);
+    color: #000;
+  }
+  .btn-primary:hover { background: #00cfee; transform: translateY(-1px); }
+  .btn-primary:active { transform: translateY(0); }
+  .btn-secondary {
+    background: transparent;
+    color: var(--text);
+    border: 1px solid var(--border);
+    margin-top: 8px;
+  }
+  .btn-secondary:hover { border-color: var(--accent); color: var(--accent); }
+
+  /* Traffic slider */
+  .traffic-row {
+    display: flex; align-items: center; gap: 10px;
+    margin-bottom: 12px;
+  }
+  .traffic-label { font-size: 12px; color: var(--muted); font-family: 'Space Mono', monospace; min-width: 80px; }
+  input[type=range] {
+    flex: 1; appearance: none; -webkit-appearance: none;
+    height: 4px; background: var(--surface2);
+    border-radius: 2px; cursor: pointer;
+  }
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 14px; height: 14px;
+    border-radius: 50%;
+    background: var(--accent); cursor: pointer;
+  }
+  .traffic-val { font-size: 12px; font-family: 'Space Mono', monospace; color: var(--accent); min-width: 36px; text-align: right; }
+
+  /* Stats */
+  .stats-grid {
+    display: grid; grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+  .stat-card {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 8px; padding: 12px 14px;
+    transition: border-color .3s;
+  }
+  .stat-card.highlight { border-color: var(--accent); }
+  .stat-val {
+    font-size: 22px; font-weight: 800;
+    color: var(--accent);
+    font-family: 'Space Mono', monospace;
+  }
+  .stat-lbl { font-size: 11px; color: var(--muted); margin-top: 4px; }
+
+  /* Legend */
+  .legend { display: flex; flex-direction: column; gap: 8px; }
+  .legend-item { display: flex; align-items: center; gap: 10px; font-size: 13px; }
+  .legend-dot {
+    width: 12px; height: 12px; border-radius: 50%;
+    flex-shrink: 0;
+  }
+
+  /* Algorithm steps log */
+  .log {
+    font-family: 'Space Mono', monospace;
+    font-size: 11px; line-height: 1.8;
+    color: var(--muted);
+    max-height: 160px; overflow-y: auto;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 10px 12px;
+  }
+  .log .log-step { color: var(--text); }
+  .log .log-path { color: var(--accent3); }
+  .log .log-cost { color: var(--accent); }
+  .log::-webkit-scrollbar { width: 4px; }
+  .log::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+  /* Main canvas area */
+  .canvas-area {
+    position: relative;
+    background: var(--bg);
+    overflow: hidden;
+    display: flex; align-items: center; justify-content: center;
+  }
+
+  /* Graph SVG */
+  #graph-svg {
+    width: 100%; height: 100%;
+  }
+
+  /* Node tooltip */
+  .tooltip {
+    position: absolute;
+    background: var(--surface);
+    border: 1px solid var(--accent);
+    border-radius: 6px;
+    padding: 8px 12px;
+    font-family: 'Space Mono', monospace;
+    font-size: 12px;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity .2s;
+    z-index: 50;
+  }
+
+  /* Algo selector pills */
+  .pill-row { display: flex; gap: 6px; flex-wrap: wrap; }
+  .pill {
+    padding: 5px 12px; border-radius: 20px;
+    font-size: 12px; cursor: pointer;
+    border: 1px solid var(--border);
+    background: transparent; color: var(--muted);
+    font-family: 'Space Mono', monospace;
+    transition: all .2s;
+  }
+  .pill.active {
+    background: var(--accent); color: #000;
+    border-color: var(--accent); font-weight: 700;
+  }
+
+  /* Status bar */
+  .status-bar {
+    position: absolute; bottom: 0; left: 0; right: 0;
+    background: var(--surface);
+    border-top: 1px solid var(--border);
+    padding: 8px 20px;
+    display: flex; align-items: center; gap: 16px;
+    font-family: 'Space Mono', monospace; font-size: 11px;
+  }
+  .status-dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: var(--accent3);
+    animation: pulse 2s infinite;
+  }
+  @keyframes pulse {
+    0%,100% { opacity: 1; } 50% { opacity: .3; }
+  }
+  .status-text { color: var(--muted); }
+  .status-text span { color: var(--accent3); }
+  .api-badge {
+    margin-left: 10px;
+    padding: 3px 8px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    color: var(--muted);
+    background: var(--surface2);
+    font-size: 10px;
+    letter-spacing: .5px;
+  }
+  .api-badge.connected {
+    color: #b8ff57;
+    border-color: #b8ff57;
+  }
+  .api-badge.disconnected {
+    color: #ff4d6d;
+    border-color: #ff4d6d;
+  }
+
+  /* Animation states */
+  .node-circle {
+    transition: fill .3s, stroke .3s, r .3s;
+    cursor: pointer;
+  }
+  .edge-line {
+    transition: stroke .3s, stroke-width .3s, opacity .3s;
+  }
+  .edge-weight-label {
+    font-family: 'Space Mono', monospace;
+    font-size: 10px; fill: var(--muted);
+    pointer-events: none;
+  }
+
+  @keyframes nodeAppear {
+    from { transform: scale(0); opacity: 0; }
+    to { transform: scale(1); opacity: 1; }
+  }
+  @keyframes pathPulse {
+    0%,100% { stroke-width: 4; }
+    50% { stroke-width: 6; }
+  }
+  .path-edge { animation: pathPulse 1.5s infinite; }
+
+  /* Speed control */
+  .speed-row { display: flex; align-items: center; gap: 8px; }
+  .speed-btn {
+    padding: 4px 10px; background: var(--surface2);
+    border: 1px solid var(--border); border-radius: 4px;
+    color: var(--text); font-size: 11px; cursor: pointer;
+    font-family: 'Space Mono', monospace; transition: all .2s;
+  }
+  .speed-btn.active { border-color: var(--accent); color: var(--accent); }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    <div class="logo-icon">A*</div>
+    <div class="logo-text">PATHFINDER <span>//</span> Mumbai</div>
+  </div>
+  <div style="display:flex;gap:12px;align-items:center">
+    <div class="badge">REAL-TIME A*</div>
+    <div class="badge" style="color:var(--accent2);border-color:var(--accent2)">v1.0</div>
+  </div>
+</header>
+
+<div class="app">
+  <!-- SIDEBAR -->
+  <div class="sidebar">
+
+    <div class="sidebar-section">
+      <div class="section-title">Route Configuration</div>
+      <div class="field">
+        <label>START NODE</label>
+        <select id="startNode"></select>
+      </div>
+      <div class="field">
+        <label>DESTINATION NODE</label>
+        <select id="endNode"></select>
+      </div>
+      <button class="btn btn-primary" onclick="runAstar()">▶ RUN A* ALGORITHM</button>
+      <button class="btn btn-secondary" onclick="resetGraph()">↺ RESET</button>
+    </div>
+
+    <div class="sidebar-section">
+      <div class="section-title">Algorithm</div>
+      <div class="pill-row">
+        <div class="pill active" onclick="setAlgo(this,'astar')">A*</div>
+        <div class="pill" onclick="setAlgo(this,'dijkstra')">Dijkstra</div>
+        <div class="pill" onclick="setAlgo(this,'greedy')">Greedy BFS</div>
+      </div>
+      <div style="margin-top:12px">
+        <div class="section-title" style="margin-bottom:6px">ANIMATION SPEED</div>
+        <div class="speed-row">
+          <div class="speed-btn" onclick="setSpeed(this,2000)">0.5×</div>
+          <div class="speed-btn active" onclick="setSpeed(this,600)">1×</div>
+          <div class="speed-btn" onclick="setSpeed(this,250)">2×</div>
+          <div class="speed-btn" onclick="setSpeed(this,80)">5×</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="sidebar-section">
+      <div class="section-title">Traffic Simulation</div>
+      <div class="traffic-row">
+        <span class="traffic-label">Intensity</span>
+        <input type="range" id="trafficSlider" min="0" max="100" value="20" oninput="updateTraffic(this.value)">
+        <span class="traffic-val" id="trafficVal">20%</span>
+      </div>
+      <div class="traffic-row">
+        <span class="traffic-label">Road block</span>
+        <input type="range" id="blockSlider" min="0" max="100" value="0" oninput="updateBlock(this.value)">
+        <span class="traffic-val" id="blockVal">0%</span>
+      </div>
+      <button class="btn btn-secondary" style="margin-top:4px" onclick="randomizeTraffic()">⟳ Randomize Traffic</button>
+    </div>
+
+    <div class="sidebar-section">
+      <div class="section-title">Stats</div>
+      <div class="stats-grid">
+        <div class="stat-card" id="sc-nodes">
+          <div class="stat-val" id="stat-nodes">—</div>
+          <div class="stat-lbl">Nodes Explored</div>
+        </div>
+        <div class="stat-card" id="sc-path">
+          <div class="stat-val" id="stat-path">—</div>
+          <div class="stat-lbl">Path Length</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-val" id="stat-cost">—</div>
+          <div class="stat-lbl">Total Cost</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-val" id="stat-time">—</div>
+          <div class="stat-lbl">Calc (ms)</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="sidebar-section">
+      <div class="section-title">Algorithm Log</div>
+      <div class="log" id="log">Waiting for execution...</div>
+    </div>
+
+    <div class="sidebar-section">
+      <div class="section-title">Legend</div>
+      <div class="legend">
+        <div class="legend-item"><div class="legend-dot" style="background:#00e5ff"></div>Start Node</div>
+        <div class="legend-item"><div class="legend-dot" style="background:#ff4d6d"></div>End Node</div>
+        <div class="legend-item"><div class="legend-dot" style="background:#b8ff57"></div>Optimal Path</div>
+        <div class="legend-item"><div class="legend-dot" style="background:#7c5cfc"></div>Open Set</div>
+        <div class="legend-item"><div class="legend-dot" style="background:#444"></div>Closed Set</div>
+        <div class="legend-item"><div class="legend-dot" style="background:#555"></div>Unvisited</div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- MAIN CANVAS -->
+  <div class="canvas-area" id="canvasArea">
+    <svg id="graph-svg"></svg>
+    <div class="tooltip" id="tooltip"></div>
+    <div class="status-bar">
+      <div class="status-dot"></div>
+      <div class="status-text">System <span>READY</span> — Mumbai Road Network Graph (Simulated)</div>
+      <div class="api-badge disconnected" id="api-badge">API: DISCONNECTED</div>
+      <div class="status-text" id="algo-status" style="margin-left:auto">Algorithm: <span id="algo-name">A*</span></div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ─── GRAPH DATA (Mumbai-inspired nodes with lat/lon mapped to screen) ───
+const NODES = {
+  "CST":       { x: 0.50, y: 0.72, label: "CST Station" },
+  "Churchgate":{ x: 0.42, y: 0.75, label: "Churchgate" },
+  "Nariman Pt":{ x: 0.35, y: 0.80, label: "Nariman Point" },
+  "Worli":     { x: 0.32, y: 0.65, label: "Worli" },
+  "Dadar":     { x: 0.50, y: 0.58, label: "Dadar" },
+  "Bandra":    { x: 0.38, y: 0.48, label: "Bandra" },
+  "Kurla":     { x: 0.60, y: 0.50, label: "Kurla" },
+  "Andheri":   { x: 0.45, y: 0.35, label: "Andheri" },
+  "BKC":       { x: 0.55, y: 0.44, label: "BKC" },
+  "Powai":     { x: 0.68, y: 0.38, label: "Powai" },
+  "Ghatkopar": { x: 0.72, y: 0.48, label: "Ghatkopar" },
+  "Mulund":    { x: 0.80, y: 0.40, label: "Mulund" },
+  "Thane":     { x: 0.88, y: 0.32, label: "Thane" },
+  "Vikhroli":  { x: 0.74, y: 0.35, label: "Vikhroli" },
+  "Goregaon":  { x: 0.38, y: 0.26, label: "Goregaon" },
+  "Malad":     { x: 0.30, y: 0.22, label: "Malad" },
+  "Borivali":  { x: 0.25, y: 0.14, label: "Borivali" },
+  "Mira Rd":   { x: 0.18, y: 0.08, label: "Mira Road" },
+};
+
+const BASE_EDGES = [
+  ["CST","Churchgate",3],["CST","Dadar",8],["CST","Kurla",10],
+  ["Churchgate","Nariman Pt",2],["Churchgate","Worli",6],
+  ["Nariman Pt","Worli",5],["Worli","Dadar",6],["Worli","Bandra",9],
+  ["Dadar","Bandra",7],["Dadar","Kurla",8],["Dadar","BKC",9],
+  ["Bandra","BKC",5],["Bandra","Andheri",8],
+  ["BKC","Kurla",4],["BKC","Andheri",10],
+  ["Kurla","Ghatkopar",6],["Kurla","Powai",7],
+  ["Andheri","Goregaon",6],["Andheri","Powai",9],
+  ["Powai","Vikhroli",5],["Powai","Ghatkopar",5],
+  ["Ghatkopar","Mulund",7],["Ghatkopar","Vikhroli",4],
+  ["Vikhroli","Mulund",4],["Mulund","Thane",6],
+  ["Goregaon","Malad",5],["Malad","Borivali",6],
+  ["Borivali","Mira Rd",7],["Andheri","Malad",6],
+];
+
+let algo = 'astar';
+let animSpeed = 600;
+let edges = JSON.parse(JSON.stringify(BASE_EDGES)); // mutable copy
+let trafficMultiplier = {};
+let blockedEdges = new Set();
+let W = 0, H = 0;
+let animRunning = false;
+
+// ─── INIT ───
+function init() {
+  const svg = document.getElementById('graph-svg');
+  const area = document.getElementById('canvasArea');
+  W = area.clientWidth;
+  H = area.clientHeight - 36; // minus status bar
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+
+  populateSelects();
+  drawGraph();
+}
+
+function nx(node) { return NODES[node].x * W; }
+function ny(node) { return NODES[node].y * H; }
+
+function populateSelects() {
+  const nodeIds = Object.keys(NODES);
+  const s = document.getElementById('startNode');
+  const e = document.getElementById('endNode');
+  s.innerHTML = ''; e.innerHTML = '';
+  nodeIds.forEach((id, i) => {
+    s.innerHTML += `<option value="${id}"${i===0?' selected':''}>${id} — ${NODES[id].label}</option>`;
+    e.innerHTML += `<option value="${id}"${i===nodeIds.length-1?' selected':''}>${id} — ${NODES[id].label}</option>`;
+  });
+  s.value = 'CST';
+  e.value = 'Thane';
+}
+
+function drawGraph(openSet=[], closedSet=[], pathEdges=[], pathNodes=[]) {
+  const svg = document.getElementById('graph-svg');
+  svg.innerHTML = '';
+
+  // defs
+  const defs = document.createElementNS('http://www.w3.org/2000/svg','defs');
+  defs.innerHTML = `
+    <filter id="glow"><feGaussianBlur stdDeviation="3" result="coloredBlur"/>
+    <feMerge><feMergeNode in="coloredBlur"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+    <filter id="glow2"><feGaussianBlur stdDeviation="6" result="coloredBlur"/>
+    <feMerge><feMergeNode in="coloredBlur"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+    <marker id="arrow" markerWidth="6" markerHeight="6" refX="3" refY="3" orient="auto">
+      <path d="M0,0 L0,6 L6,3 z" fill="#232840"/>
+    </marker>
+  `;
+  svg.appendChild(defs);
+
+  // background grid
+  const grid = document.createElementNS('http://www.w3.org/2000/svg','g');
+  grid.setAttribute('opacity','0.04');
+  for (let x = 0; x < W; x+=40) {
+    const l = document.createElementNS('http://www.w3.org/2000/svg','line');
+    l.setAttribute('x1',x); l.setAttribute('y1',0);
+    l.setAttribute('x2',x); l.setAttribute('y2',H);
+    l.setAttribute('stroke','#fff'); l.setAttribute('stroke-width','0.5');
+    grid.appendChild(l);
+  }
+  for (let y = 0; y < H; y+=40) {
+    const l = document.createElementNS('http://www.w3.org/2000/svg','line');
+    l.setAttribute('x1',0); l.setAttribute('y1',y);
+    l.setAttribute('x2',W); l.setAttribute('y2',y);
+    l.setAttribute('stroke','#fff'); l.setAttribute('stroke-width','0.5');
+    grid.appendChild(l);
+  }
+  svg.appendChild(grid);
+
+  const edgeGroup = document.createElementNS('http://www.w3.org/2000/svg','g');
+  const labelGroup = document.createElementNS('http://www.w3.org/2000/svg','g');
+  const nodeGroup  = document.createElementNS('http://www.w3.org/2000/svg','g');
+  const textGroup  = document.createElementNS('http://www.w3.org/2000/svg','g');
+
+  // draw edges
+  edges.forEach(([a, b, w]) => {
+    const key = edgeKey(a,b);
+    const isPath = pathEdges.includes(key);
+    const isBlocked = blockedEdges.has(key);
+    const tm = trafficMultiplier[key] || 1;
+    const isSlow = tm > 1.5;
+
+    const x1=nx(a),y1=ny(a),x2=nx(b),y2=ny(b);
+    const mx=(x1+x2)/2, my=(y1+y2)/2;
+
+    const line = document.createElementNS('http://www.w3.org/2000/svg','line');
+    line.setAttribute('x1',x1); line.setAttribute('y1',y1);
+    line.setAttribute('x2',x2); line.setAttribute('y2',y2);
+    line.setAttribute('class','edge-line'+(isPath?' path-edge':''));
+    if (isBlocked) {
+      line.setAttribute('stroke','#ff4d6d'); line.setAttribute('stroke-width','2');
+      line.setAttribute('stroke-dasharray','6,4'); line.setAttribute('opacity','0.5');
+    } else if (isPath) {
+      line.setAttribute('stroke','#b8ff57'); line.setAttribute('stroke-width','4');
+      line.setAttribute('opacity','1'); line.setAttribute('filter','url(#glow)');
+    } else if (isSlow) {
+      line.setAttribute('stroke','#ff9900'); line.setAttribute('stroke-width','2');
+      line.setAttribute('opacity','0.6');
+    } else {
+      line.setAttribute('stroke','#232840'); line.setAttribute('stroke-width','1.5');
+      line.setAttribute('opacity','0.7');
+    }
+    edgeGroup.appendChild(line);
+
+    // weight label
+    const actualW = isBlocked ? '∞' : Math.round(w * (trafficMultiplier[key]||1));
+    const wt = document.createElementNS('http://www.w3.org/2000/svg','text');
+    wt.setAttribute('x',mx); wt.setAttribute('y',my-4);
+    wt.setAttribute('text-anchor','middle');
+    wt.setAttribute('class','edge-weight-label');
+    wt.setAttribute('fill', isBlocked ? '#ff4d6d' : isSlow ? '#ff9900' : isPath ? '#b8ff57' : '#3a4060');
+    wt.textContent = actualW;
+    labelGroup.appendChild(wt);
+  });
+
+  // draw nodes
+  const start = document.getElementById('startNode').value;
+  const end   = document.getElementById('endNode').value;
+
+  Object.keys(NODES).forEach(id => {
+    const x=nx(id), y=ny(id);
+    const isStart = id===start;
+    const isEnd   = id===end;
+    const inPath  = pathNodes.includes(id);
+    const inOpen  = openSet.includes(id);
+    const inClosed= closedSet.includes(id);
+
+    let fill='#1a1e2e', stroke='#2a3050', r=10;
+    if (isStart)      { fill='#003a2a'; stroke='#00e5ff'; r=14; }
+    else if (isEnd)   { fill='#3a0a15'; stroke='#ff4d6d'; r=14; }
+    else if (inPath)  { fill='#0d2a10'; stroke='#b8ff57'; r=12; }
+    else if (inOpen)  { fill='#1a1040'; stroke='#7c5cfc'; r=11; }
+    else if (inClosed){ fill='#2a1a1a'; stroke='#444'; r=10; }
+
+    // glow ring for path nodes
+    if (inPath || isStart || isEnd) {
+      const ring = document.createElementNS('http://www.w3.org/2000/svg','circle');
+      ring.setAttribute('cx',x); ring.setAttribute('cy',y); ring.setAttribute('r',r+6);
+      ring.setAttribute('fill','none');
+      ring.setAttribute('stroke', isStart?'#00e5ff': isEnd?'#ff4d6d':'#b8ff57');
+      ring.setAttribute('stroke-width','1'); ring.setAttribute('opacity','0.3');
+      ring.setAttribute('filter','url(#glow2)');
+      nodeGroup.appendChild(ring);
+    }
+
+    const circle = document.createElementNS('http://www.w3.org/2000/svg','circle');
+    circle.setAttribute('cx',x); circle.setAttribute('cy',y); circle.setAttribute('r',r);
+    circle.setAttribute('fill',fill); circle.setAttribute('stroke',stroke);
+    circle.setAttribute('stroke-width','2'); circle.setAttribute('class','node-circle');
+    if (inPath||isStart||isEnd) circle.setAttribute('filter','url(#glow)');
+    circle.addEventListener('mouseenter', e => showTooltip(id, e));
+    circle.addEventListener('mouseleave', hideTooltip);
+    nodeGroup.appendChild(circle);
+
+    const label = document.createElementNS('http://www.w3.org/2000/svg','text');
+    label.setAttribute('x',x); label.setAttribute('y',y-r-5);
+    label.setAttribute('text-anchor','middle');
+    label.setAttribute('font-family','Space Mono,monospace');
+    label.setAttribute('font-size','10');
+    label.setAttribute('fill', isStart?'#00e5ff': isEnd?'#ff4d6d': inPath?'#b8ff57': '#5c6080');
+    label.setAttribute('font-weight', (isStart||isEnd||inPath)?'700':'400');
+    label.textContent = id;
+    textGroup.appendChild(label);
+  });
+
+  svg.appendChild(edgeGroup);
+  svg.appendChild(labelGroup);
+  svg.appendChild(nodeGroup);
+  svg.appendChild(textGroup);
+}
+
+function showTooltip(id, e) {
+  const t = document.getElementById('tooltip');
+  const node = NODES[id];
+  t.innerHTML = `<strong>${id}</strong><br>${node.label}`;
+  t.style.left = (e.clientX - document.getElementById('canvasArea').getBoundingClientRect().left + 12) + 'px';
+  t.style.top  = (e.clientY - document.getElementById('canvasArea').getBoundingClientRect().top  + 12) + 'px';
+  t.style.opacity = '1';
+}
+function hideTooltip() {
+  document.getElementById('tooltip').style.opacity = '0';
+}
+
+// ─── EDGE KEY ───
+function edgeKey(a,b) {
+  return [a,b].sort().join('||');
+}
+
+function setApiBadge(connected, text) {
+  const badge = document.getElementById('api-badge');
+  if (!badge) return;
+  badge.classList.remove('connected', 'disconnected');
+  badge.classList.add(connected ? 'connected' : 'disconnected');
+  badge.textContent = text || (connected ? 'API: CONNECTED' : 'API: DISCONNECTED');
+}
+
+async function checkApiConnection() {
+  try {
+    const resp = await fetch('/api/health', { cache: 'no-store' });
+    if (!resp.ok) throw new Error('health check failed');
+    setApiBadge(true, 'API: CONNECTED');
+  } catch (_) {
+    setApiBadge(false, 'API: DISCONNECTED');
+  }
+}
+
+// ─── RUN A* WITH ANIMATION ───
+async function runAstar() {
+  if (animRunning) return;
+  animRunning = true;
+
+  const start = document.getElementById('startNode').value;
+  const end   = document.getElementById('endNode').value;
+
+  if (start === end) { animRunning=false; return; }
+
+  const payload = {
+    start,
+    goal: end,
+    mode: algo,
+    trafficIntensity: Number(document.getElementById('trafficSlider').value) / 100,
+    blockProbability: Number(document.getElementById('blockSlider').value) / 100,
+    trafficMultiplier,
+    blockedEdges: [...blockedEdges],
+  };
+
+  const t0 = performance.now();
+  let result;
+  try {
+    const resp = await fetch('/api/route', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+
+    if (!resp.ok) {
+      const err = await resp.text();
+      throw new Error(err || 'Route request failed');
+    }
+
+    result = await resp.json();
+    setApiBadge(true, 'API: CONNECTED');
+  } catch (err) {
+    const logEl = document.getElementById('log');
+    logEl.innerHTML = `<span style="color:#ff4d6d">✗ Backend error: ${String(err)}</span>`;
+    setApiBadge(false, 'API: DISCONNECTED');
+    updateStat('stat-path', 'N/A');
+    updateStat('stat-cost', '—');
+    animRunning = false;
+    return;
+  }
+  const t1 = performance.now();
+
+  updateStat('stat-time', (t1-t0).toFixed(2));
+
+  const logEl = document.getElementById('log');
+  logEl.innerHTML = `<span class="log-step">► Running ${algo.toUpperCase()} from ${start} → ${end}</span>\n`;
+
+  // animate steps
+  const closedNodes = [];
+  for (let i=0; i<result.steps.length; i++) {
+    const s = result.steps[i];
+    const current = s.node || s.current;
+    if (current && !closedNodes.includes(current)) {
+      closedNodes.push(current);
+    }
+
+    drawGraph([], closedNodes, [], []);
+    const openCount = typeof s.open === 'number' ? s.open : (Array.isArray(s.open) ? s.open.length : 0);
+    logEl.innerHTML += `<span>  [${i+1}] Exploring: ${current} | open: ${openCount}</span>\n`;
+    logEl.scrollTop = logEl.scrollHeight;
+    updateStat('stat-nodes', result.explored ?? (i + 1));
+    await sleep(animSpeed);
+  }
+
+  // draw final path
+  if (result.path.length > 1) {
+    const pathEdges = [];
+    for (let i=0; i<result.path.length-1; i++) {
+      pathEdges.push(edgeKey(result.path[i], result.path[i+1]));
+    }
+    drawGraph([], [], pathEdges, result.path);
+    updateStat('stat-path', result.path.length);
+    updateStat('stat-cost', result.cost.toFixed(1));
+    document.getElementById('sc-nodes').classList.add('highlight');
+    document.getElementById('sc-path').classList.add('highlight');
+
+    logEl.innerHTML += `\n<span class="log-path">✓ PATH: ${result.path.join(' → ')}</span>\n`;
+    logEl.innerHTML += `<span class="log-cost">  Total cost: ${result.cost.toFixed(1)}</span>`;
+  } else {
+    logEl.innerHTML += `\n<span style="color:#ff4d6d">✗ No path found!</span>`;
+    updateStat('stat-path', 'N/A');
+    updateStat('stat-cost', '—');
+  }
+
+  logEl.scrollTop = logEl.scrollHeight;
+  animRunning = false;
+}
+
+function updateStat(id, val) {
+  document.getElementById(id).textContent = val;
+}
+
+function sleep(ms) { return new Promise(r=>setTimeout(r,ms)); }
+
+// ─── RESET ───
+function resetGraph() {
+  document.getElementById('stat-nodes').textContent='—';
+  document.getElementById('stat-path').textContent='—';
+  document.getElementById('stat-cost').textContent='—';
+  document.getElementById('stat-time').textContent='—';
+  document.getElementById('sc-nodes').classList.remove('highlight');
+  document.getElementById('sc-path').classList.remove('highlight');
+  document.getElementById('log').innerHTML='Waiting for execution...';
+  animRunning = false;
+  drawGraph();
+}
+
+// ─── ALGO SELECT ───
+function setAlgo(el, name) {
+  algo = name;
+  document.querySelectorAll('.pill').forEach(p=>p.classList.remove('active'));
+  el.classList.add('active');
+  document.getElementById('algo-name').textContent = name.toUpperCase();
+}
+
+// ─── SPEED ───
+function setSpeed(el, ms) {
+  animSpeed = ms;
+  document.querySelectorAll('.speed-btn').forEach(b=>b.classList.remove('active'));
+  el.classList.add('active');
+}
+
+// ─── TRAFFIC ───
+function updateTraffic(v) {
+  document.getElementById('trafficVal').textContent = v+'%';
+  // Update edge weights proportionally to traffic
+  trafficMultiplier = {};
+  const pct = v/100;
+  edges.forEach(([a,b]) => {
+    const key = edgeKey(a,b);
+    const mult = 1 + pct * (Math.random() * 2); // 1x to 1+2*pct
+    trafficMultiplier[key] = mult;
+  });
+  drawGraph();
+}
+
+function updateBlock(v) {
+  document.getElementById('blockVal').textContent = v+'%';
+  blockedEdges = new Set();
+  const pct = v/100;
+  edges.forEach(([a,b]) => {
+    if (Math.random() < pct * 0.4) blockedEdges.add(edgeKey(a,b));
+  });
+  drawGraph();
+}
+
+function randomizeTraffic() {
+  const tv = Math.floor(Math.random()*80);
+  const bv = Math.floor(Math.random()*30);
+  document.getElementById('trafficSlider').value = tv;
+  document.getElementById('blockSlider').value = bv;
+  updateTraffic(tv);
+  updateBlock(bv);
+}
+
+// ─── INIT ON LOAD ───
+window.addEventListener('load', () => {
+  init();
+  checkApiConnection();
+  window.addEventListener('resize', init);
+});
+</script>
+</body>
+</html>
